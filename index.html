@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Git & Copilot Quiz</title>
+
+<!-- ============================================================
+     GIT & COPILOT QUIZ — session demo app
+     Built live with GitHub Copilot, tracked with Git.
+
+     Commit story (for the live demo):
+       1. "Add quiz skeleton with plan"          <- empty structure + comments
+       2. "Add questions and quiz rendering"     <- QUESTIONS + showQuestion()
+       3. "Add answer checking and score"        <- checkAnswer() (branch: feature-score)
+       4. "Add result screen and restart"        <- showResult() + restart
+       5. "Style the quiz"                       <- the CSS below
+     ============================================================ -->
+
+<style>
+  /* ---------- basic look & feel ---------- */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #101430;                      /* dark navy */
+    color: #1c2033;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .quiz-box {
+    background: #ffffff;
+    width: 100%;
+    max-width: 520px;
+    border-radius: 16px;
+    padding: 32px 28px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #3D51E3;
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  .subtitle { color: #6a7086; font-size: 14px; margin-bottom: 24px; }
+
+  /* ---------- progress bar ---------- */
+  .progress {
+    height: 8px;
+    background: #e7eaf6;
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #3D51E3, #FF9E64);
+    border-radius: 99px;
+    transition: width .4s ease;
+  }
+
+  /* ---------- question & answers ---------- */
+  .question {
+    font-size: 18px;
+    font-weight: 700;
+    margin-bottom: 18px;
+    line-height: 1.45;
+  }
+
+  .answers { display: grid; gap: 10px; }
+
+  .answer-btn {
+    text-align: left;
+    font: inherit;
+    font-size: 15px;
+    padding: 13px 16px;
+    border: 2px solid #e0e3f0;
+    border-radius: 10px;
+    background: #f7f8fc;
+    cursor: pointer;
+    transition: border-color .2s, background .2s, transform .15s;
+  }
+  .answer-btn:hover { border-color: #3D51E3; transform: translateX(4px); }
+
+  /* answer feedback colors (added by JavaScript) */
+  .answer-btn.correct { background: #e2f6ea; border-color: #27a566; }
+  .answer-btn.wrong   { background: #fde8e8; border-color: #e05252; }
+  .answer-btn:disabled { cursor: default; }
+
+  .footer-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 22px;
+    font-size: 13px;
+    color: #6a7086;
+  }
+
+  .next-btn, .restart-btn {
+    font: inherit;
+    font-weight: 700;
+    font-size: 14px;
+    color: #fff;
+    background: #3D51E3;
+    border: 0;
+    border-radius: 99px;
+    padding: 10px 22px;
+    cursor: pointer;
+    transition: background .2s, transform .15s;
+  }
+  .next-btn:hover, .restart-btn:hover { background: #2c3ec4; transform: translateY(-2px); }
+  .hidden { display: none; }
+
+  /* ---------- result screen ---------- */
+  .result { text-align: center; padding: 12px 0; }
+  .result .emoji { font-size: 56px; margin-bottom: 10px; }
+  .result h2 { font-size: 22px; margin-bottom: 6px; }
+  .result .score-line { font-size: 40px; font-weight: 800; color: #3D51E3; margin: 10px 0 4px; }
+  .result p { color: #6a7086; font-size: 14px; margin-bottom: 20px; }
+</style>
+</head>
+<body>
+
+<div class="quiz-box">
+  <span class="badge">Session Recap Quiz</span>
+  <h1>Git, GitHub &amp; Copilot</h1>
+  <p class="subtitle">Let's see what stuck. 6 questions — no pressure. 😄</p>
+
+  <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+
+  <!-- quiz area (filled in by JavaScript) -->
+  <div id="quiz">
+    <div class="question" id="questionText"></div>
+    <div class="answers" id="answerButtons"></div>
+    <div class="footer-row">
+      <span id="questionCounter"></span>
+      <button class="next-btn hidden" id="nextBtn">Next →</button>
+    </div>
+  </div>
+
+  <!-- result screen (hidden until the end) -->
+  <div id="result" class="result hidden">
+    <div class="emoji" id="resultEmoji"></div>
+    <h2 id="resultTitle"></h2>
+    <div class="score-line" id="scoreLine"></div>
+    <p id="resultMessage"></p>
+    <button class="restart-btn" id="restartBtn">Try again ↺</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   QUIZ DATA
+   Each question: text, array of answers, index of correct one.
+   (In the live demo, Copilot generates most of this from a
+    comment like: "array of quiz questions about git and github
+    with 4 answer options and the correct answer index")
+   ============================================================ */
+const QUESTIONS = [
+  {
+    text: "Which one lives on YOUR computer and works offline?",
+    answers: ["GitHub", "Git", "Both need internet", "Neither"],
+    correct: 1
+  },
+  {
+    text: "What does a commit represent?",
+    answers: [
+      "Uploading files to the internet",
+      "Deleting old versions",
+      "A snapshot of your project with a message",
+      "Renaming a folder"
+    ],
+    correct: 2
+  },
+  {
+    text: "You want to experiment without touching the stable version. What do you create?",
+    answers: ["A new folder", "A branch", "A pull request", "A README"],
+    correct: 1
+  },
+  {
+    text: "What is the correct order of the daily Git rhythm?",
+    answers: [
+      "commit → add → push",
+      "push → commit → add",
+      "add → commit → push",
+      "add → push → commit"
+    ],
+    correct: 2
+  },
+  {
+    text: "When you're lost, which command tells you where you are?",
+    answers: ["git help", "git status", "git where", "git log"],
+    correct: 1
+  },
+  {
+    text: "GitHub Copilot suggests some code. What's the golden rule?",
+    answers: [
+      "Always press Tab immediately",
+      "Never use its suggestions",
+      "Only use it for HTML",
+      "Never accept code you can't roughly explain"
+    ],
+    correct: 3
+  }
+];
+
+/* ============================================================
+   STATE — where we are in the quiz
+   ============================================================ */
+let currentIndex = 0;   // which question is showing
+let score = 0;          // how many correct so far
+
+/* ---------- element lookups (grab everything once) ---------- */
+const quizEl        = document.getElementById("quiz");
+const resultEl      = document.getElementById("result");
+const questionText  = document.getElementById("questionText");
+const answerButtons = document.getElementById("answerButtons");
+const counter       = document.getElementById("questionCounter");
+const nextBtn       = document.getElementById("nextBtn");
+const progressFill  = document.getElementById("progressFill");
+
+/* ============================================================
+   SHOW A QUESTION
+   Renders the question text + one button per answer.
+   ============================================================ */
+function showQuestion() {
+  const q = QUESTIONS[currentIndex];
+
+  questionText.textContent = q.text;
+  counter.textContent = `Question ${currentIndex + 1} of ${QUESTIONS.length}`;
+  progressFill.style.width = (currentIndex / QUESTIONS.length) * 100 + "%";
+  nextBtn.classList.add("hidden");
+
+  answerButtons.innerHTML = "";               // clear previous buttons
+  q.answers.forEach((answer, i) => {
+    const btn = document.createElement("button");
+    btn.className = "answer-btn";
+    btn.textContent = answer;
+    btn.addEventListener("click", () => checkAnswer(btn, i));
+    answerButtons.appendChild(btn);
+  });
+}
+
+/* ============================================================
+   CHECK AN ANSWER
+   Colors the clicked button, reveals the right one,
+   updates the score, and shows the Next button.
+   ============================================================ */
+function checkAnswer(clickedBtn, chosenIndex) {
+  const q = QUESTIONS[currentIndex];
+  const buttons = answerButtons.querySelectorAll("button");
+
+  buttons.forEach(b => b.disabled = true);    // lock in the choice
+
+  if (chosenIndex === q.correct) {
+    clickedBtn.classList.add("correct");
+    score++;
+  } else {
+    clickedBtn.classList.add("wrong");
+    buttons[q.correct].classList.add("correct");   // reveal the right answer
+  }
+
+  nextBtn.classList.remove("hidden");
+}
+
+/* ============================================================
+   NEXT QUESTION or FINISH
+   ============================================================ */
+nextBtn.addEventListener("click", () => {
+  currentIndex++;
+  if (currentIndex < QUESTIONS.length) {
+    showQuestion();
+  } else {
+    showResult();
+  }
+});
+
+/* ============================================================
+   RESULT SCREEN
+   ============================================================ */
+function showResult() {
+  quizEl.classList.add("hidden");
+  resultEl.classList.remove("hidden");
+  progressFill.style.width = "100%";
+
+  const pct = score / QUESTIONS.length;
+  document.getElementById("scoreLine").textContent = `${score} / ${QUESTIONS.length}`;
+
+  // pick a mood based on the score
+  let emoji, title, message;
+  if (pct === 1)      { emoji = "🏆"; title = "Perfect score!";     message = "You could teach this session yourself."; }
+  else if (pct >= .7) { emoji = "🎉"; title = "Great job!";          message = "The core ideas clearly stuck."; }
+  else if (pct >= .4) { emoji = "💪"; title = "Solid start!";        message = "Re-run the cheat sheet once and try again."; }
+  else                { emoji = "🌱"; title = "Everyone starts somewhere!"; message = "The handout has everything — one more read and retry."; }
+
+  document.getElementById("resultEmoji").textContent = emoji;
+  document.getElementById("resultTitle").textContent = title;
+  document.getElementById("resultMessage").textContent = message;
+}
+
+/* ============================================================
+   RESTART — reset state and show question 1 again
+   ============================================================ */
+document.getElementById("restartBtn").addEventListener("click", () => {
+  currentIndex = 0;
+  score = 0;
+  resultEl.classList.add("hidden");
+  quizEl.classList.remove("hidden");
+  showQuestion();
+});
+
+/* kick everything off */
+showQuestion();
+</script>
+</body>
+</html>
